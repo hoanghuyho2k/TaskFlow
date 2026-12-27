@@ -25,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @org.springframework.security.test.context.support.WithMockUser(username = "1")
 @org.springframework.test.context.ActiveProfiles("test")
 @SpringBootTest
+@org.springframework.context.annotation.Import(com.huyho.taskflow.support.TestcontainersConfiguration.class)
 @AutoConfigureMockMvc
 @Transactional
 class ProjectApiTests {

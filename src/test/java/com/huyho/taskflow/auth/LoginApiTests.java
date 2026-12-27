@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
+@org.springframework.context.annotation.Import(com.huyho.taskflow.support.TestcontainersConfiguration.class)
 @AutoConfigureMockMvc
 @Transactional
 @org.springframework.test.context.ActiveProfiles("test")

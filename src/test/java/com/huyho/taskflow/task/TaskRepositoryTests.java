@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @org.springframework.test.context.ActiveProfiles("test")
 @SpringBootTest
+@org.springframework.context.annotation.Import(com.huyho.taskflow.support.TestcontainersConfiguration.class)
 @Transactional
 class TaskRepositoryTests {
 
