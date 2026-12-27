@@ -28,6 +28,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, exception.getMessage()));
     }
 
+    @ExceptionHandler(com.huyho.taskflow.auth.InvalidRefreshTokenException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidRefreshToken(com.huyho.taskflow.auth.InvalidRefreshTokenException exception) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, exception.getMessage()));
+    }
+
     @ExceptionHandler(com.huyho.taskflow.auth.EmailAlreadyRegisteredException.class)
     public ProblemDetail handleEmailConflict(com.huyho.taskflow.auth.EmailAlreadyRegisteredException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
