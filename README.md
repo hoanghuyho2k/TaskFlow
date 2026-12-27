@@ -8,7 +8,8 @@ per-user data isolation, and a responsive web UI. It has 119 automated tests tha
 run against a real PostgreSQL database through Testcontainers, CI on GitHub Actions,
 and Docker-based deployment.
 
-<!-- Live demo: add the Render URL here once deployed, e.g. https://taskflow-xxxx.onrender.com -->
+**[Live demo](https://taskflow-8ryh.onrender.com)** · [Swagger UI](https://taskflow-8ryh.onrender.com/swagger-ui/index.html)
+(free hosting: the first request after idle can take up to a minute while the server wakes up)
 
 **Stack:** Java 21, Spring Boot 4, Spring Security (OAuth2 resource server / JWT),
 Spring Data JPA / Hibernate, PostgreSQL 17, Flyway, Springdoc OpenAPI, JUnit 5,
