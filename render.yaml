@@ -14,3 +14,6 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      # Trust X-Forwarded-For from Render's proxy so rate limiting sees real client IPs.
+      - key: SERVER_FORWARD_HEADERS_STRATEGY
+        value: native
