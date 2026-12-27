@@ -1,56 +1,52 @@
 # TaskFlow
 
-TaskFlow is a full-stack project management demo with a responsive web interface
-and a Java/Spring Boot API. It demonstrates layered REST APIs, relational
-persistence, transactions, validation, authentication, and automated testing.
+[![CI](https://github.com/hoanghuyho2k/TaskFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/hoanghuyho2k/TaskFlow/actions/workflows/ci.yml)
 
-The project can run locally or be built as a Docker image. Project data is scoped
-to its owner. Projects created before ownership was added remain unassigned and
-are hidden from users after migration.
+A production-style project and task management application: a Java 21 / Spring Boot
+REST API with PostgreSQL, JWT authentication with rotating refresh tokens,
+per-user data isolation, and a responsive web UI. It has 119 automated tests that
+run against a real PostgreSQL database through Testcontainers, CI on GitHub Actions,
+and Docker-based deployment.
 
-## Run the demo
+<!-- Live demo: add the Render URL here once deployed, e.g. https://taskflow-xxxx.onrender.com -->
 
-The application serves the TaskFlow web interface at `/` and Swagger at
-`/swagger-ui/index.html`. A free demo deployment uses Render for the Docker web
-service and Neon for PostgreSQL. Keep database credentials private. The free web
-service sleeps after inactivity, so its first request can take about a minute.
+**Stack:** Java 21, Spring Boot 4, Spring Security (OAuth2 resource server / JWT),
+Spring Data JPA / Hibernate, PostgreSQL 17, Flyway, Springdoc OpenAPI, JUnit 5,
+MockMvc, Testcontainers, Docker, GitHub Actions, Render + Neon.
 
-## Implemented functionality
+## Engineering highlights
 
-- Project CRUD with bounded pagination.
-- Task CRUD within Projects, status changes, priority updates, and status/priority filters.
-- User registration with normalized unique emails and salted bcrypt password hashes.
-- Login with signed, 15-minute JWT bearer tokens; protected Project and Task endpoints.
-- Project ownership checks for Project and Task access.
-- Responsive web UI for account creation, project tracking, and task updates.
-- DTO validation and Problem Details responses for expected request errors.
-- Flyway migrations, PostgreSQL constraints, and transactional persistence.
-- OpenAPI documentation, Swagger UI, and Actuator health.
+| Problem | Approach |
+| --- | --- |
+| Users must only see their own data | Every Project/Task query is scoped by owner ID in the repository layer. Another user's resources return **404**, not 403, so their existence is not leaked. |
+| Two people editing the same task silently overwrite each other | **Optimistic locking** with a JPA `@Version` column. Clients send the version they read; a stale write gets **409 Conflict** with the current version. A test runs two real transactions to prove the lost update is rejected. |
+| Short-lived access tokens log users out mid-session | **Rotating refresh tokens**: opaque 256-bit values, stored only as SHA-256 hashes. Each refresh revokes the old token. **Reuse detection**: replaying a rotated token revokes the whole login session. A row lock (`SELECT ... FOR UPDATE`) makes concurrent refreshes safe, and a multi-threaded test proves only one succeeds. |
+| Password guessing against public endpoints | Per-IP **token-bucket rate limiting** on `/api/auth/**`, returning 429 + `Retry-After`. The limiter is unit-tested with a controllable clock. |
+| Login reveals which emails are registered | Unknown emails still run a dummy bcrypt comparison, and both cases return the same error. |
+| Schema drift between code and database | Versioned **Flyway** migrations own the schema; Hibernate runs with `ddl-auto=validate` and refuses to start on a mismatch. Integrity rules (not-blank, foreign keys, uniqueness) are also enforced by PostgreSQL constraints. |
+| Tests that pass locally but fail elsewhere | Integration tests start a disposable **PostgreSQL 17 container** (Testcontainers `@ServiceConnection`). No shared database, no H2 differences. |
+| Consistent, machine-readable errors | RFC 9457 **Problem Details** for validation, 401/404/409/429 responses, with per-field errors. |
 
-## Technology and architecture
-
-Java 21, Spring Boot 4.1.1, Maven Wrapper, Spring MVC, Spring Data JPA/Hibernate,
-PostgreSQL 17, Flyway, Spring Security, Springdoc OpenAPI, Docker Compose,
-JUnit, AssertJ, Mockito, and MockMvc.
+## Architecture
 
 ```mermaid
 flowchart LR
-    Client --> Security[Spring Security: bearer authentication]
-    Security --> Controller[REST controller and validated DTO]
-    Controller --> Service[Transactional service]
-    Service --> Repository[Spring Data JPA repository]
+    Client[Web UI / API client] --> RL[Rate limit filter]
+    RL --> Security[Spring Security: JWT bearer auth]
+    Security --> Controller[REST controllers + validated DTOs]
+    Controller --> Service[Transactional services: ownership, locking, token rotation]
+    Service --> Repository[Spring Data JPA repositories]
     Repository --> PostgreSQL[(PostgreSQL)]
-    Flyway[Versioned Flyway migrations] --> PostgreSQL
+    Flyway[Flyway migrations V1-V6] --> PostgreSQL
 ```
 
-Controllers handle HTTP; services own transaction boundaries and DTO mapping;
-repositories handle persistence. Hibernate validates the migrated schema with
-`ddl-auto=validate`. Task-to-Project relationships are lazy. Deleting a Project
-cascades to its Tasks; deleting a Task preserves its Project.
+Controllers handle HTTP; services own transaction boundaries, authorization and
+DTO mapping; repositories handle persistence. Task-to-Project relationships are lazy.
+Deleting a Project cascades to its Tasks; deleting a Task preserves its Project.
 
-JWTs contain User ID, issuer, audience, and timestamps. Spring validates signatures
-and claims. JWTs are signed, not encrypted. Passwords and hashes are never token
-claims. Login and registration are public; Project and Task APIs require a token.
+JWTs contain User ID, issuer, audience, and timestamps and are signed with HS256
+(signed, not encrypted). Passwords and hashes are never token claims. See
+[authentication](docs/authentication.md) for the full token lifecycle.
 
 ## Run locally
 
@@ -148,76 +144,78 @@ These example account credentials are documentation examples, not deployed crede
 | Method | Path | Behavior |
 | --- | --- | --- |
 | POST | `/api/auth/register` | Register; 201, invalid fields 400, duplicate email 409 |
-| POST | `/api/auth/login` | Obtain token; invalid credentials 401 |
+| POST | `/api/auth/login` | Access + refresh token; invalid credentials 401 |
+| POST | `/api/auth/refresh` | Rotate refresh token, new access token; invalid/expired/revoked 401 |
+| POST | `/api/auth/logout` | Revoke the login's refresh tokens; 204 |
+| GET | `/api/dashboard` | Caller's Projects with their Tasks (used by the web UI) |
 | GET / POST | `/api/projects` | Paginated listing / creation |
 | GET / PUT / DELETE | `/api/projects/{id}` | Retrieve / replace details / delete Project and Tasks |
 | GET / POST | `/api/projects/{projectId}/tasks` | Filtered paginated listing / creation |
 | GET / PUT / DELETE | `/api/tasks/{id}` | Retrieve / replace details and priority / delete |
-| PATCH | `/api/tasks/{id}/status` | Change status |
+| PATCH | `/api/tasks/{id}/status` | Change status; stale `version` 409 |
 
 Use actual IDs returned by the API. Project IDs and Task IDs are separate.
 POST creates a new resource on each successful request. Creation returns 201,
 deletion 204, and other successful domain operations 200. Missing resources return
-404; invalid requests 400; missing/invalid bearer authentication 401.
+404 (including another User's resources); invalid requests 400; missing/invalid
+bearer authentication 401; a stale Task `version` 409; too many auth requests 429.
 
 Pages start at zero; size defaults to 20 and is limited to 100. Task listing accepts
 `status` and `priority`, combined with AND before pagination. Statuses are `TODO`,
 `IN_PROGRESS`, `DONE`; priorities are `LOW`, `MEDIUM`, `HIGH`. New Tasks default to
 TODO/MEDIUM. All status transitions, including reopening, are allowed.
 PUT clears an omitted description; Task PUT requires title and priority and preserves
-status. Swagger requests mutate the real local database.
+status. Task PUT and PATCH accept an optional `version` (from the last response);
+if the Task changed since, the request fails with 409 and `currentVersion`.
+Swagger requests mutate the real local database.
 
 Further explanations: [registration](docs/registration.md) and
 [JWT authentication](docs/authentication.md).
 
 ## Tests
 
-With PostgreSQL running:
+Docker must be running (Testcontainers starts PostgreSQL automatically):
 
 ```sh
-./mvnw clean test
 ./mvnw verify
 ```
 
-The suite currently has 96 tests covering persistence, constraints, CRUD, validation,
-filtering, password handling, login, invalid/tampered/expired tokens, and OpenAPI.
-Integration-style tests use the local Compose database and roll back test writes;
-ID sequences can still advance. The test profile supplies a clearly labelled
-test-only signing key. MockMvc domain tests use authenticated test callers; dedicated
-login tests exercise real JWT validation through the security filter chain.
-The CI workflow runs the suite against a PostgreSQL 17 service. Local integration
-tests use the Compose database and roll back test writes; do not run them against
-production.
+The 119 tests cover persistence and database constraints, CRUD, validation,
+filtering and pagination, ownership isolation between users, optimistic locking
+(including a real two-transaction race), registration and password rules, login,
+refresh-token rotation, reuse detection, logout and concurrent refresh,
+invalid/tampered/expired JWTs, rate limiting, and OpenAPI output. Most tests roll back
+their writes; tests that need committed transactions clean up after themselves.
+CI runs the same command on every push and pull request, then builds the Docker image.
 
 ## Project structure
 
 ```text
 src/main/java/com/huyho/taskflow/
-  auth/       Registration, login, DTOs, and password validation
-  common/     Central API exception handling
-  config/     Security, JWT, password encoding, and OpenAPI
-  project/    Project entity, repository, service, controller, and DTOs
-  task/       Task entity, enums, repository, services, controllers, and DTOs
+  auth/       Registration, login, refresh-token rotation, DTOs, password validation
+  common/     Central Problem Details exception handling
+  config/     Security, JWT, password encoding, OpenAPI
+  project/    Project entity, repository, service, controller, dashboard
+  ratelimit/  Token-bucket limiter and auth rate-limit filter
+  task/       Task entity, enums, repository, service, controllers, DTOs
   user/       User entity and repository
 src/main/resources/
-  application.properties
-  db/migration/  Versioned SQL migrations
-src/test/        API, security, and persistence tests
-compose.yaml     Local PostgreSQL
-docs/           Authentication guides
+  db/migration/  Versioned Flyway SQL migrations (V1-V6)
+  static/        Web UI (HTML, CSS, vanilla JavaScript)
+src/test/        API, security, concurrency and persistence tests
+Dockerfile       Multi-stage build, non-root runtime image
+compose.yaml     Local PostgreSQL and containerised demo profile
+render.yaml      Render blueprint for the hosted demo
+docs/            Registration and authentication guides
 ```
 
-## Current limitations and roadmap
+## Roadmap
 
-- Next: Project membership and Task assignment.
-- Then: isolated PostgreSQL tests with Testcontainers.
-- Later: caching with Redis, domain events with Kafka, retries/idempotency,
-  notifications/activity, and production deployment hardening.
-- No refresh tokens, immediate token revocation, or per-request deleted-User check yet.
-- Login rate limiting, production TLS/secrets handling, and observability need deployment work.
-- Concurrent updates use last-write-wins; optimistic locking is not implemented.
-
-Redis, Kafka, GitHub Actions, and AWS are roadmap items, not implemented features.
+- Project membership and Task assignment (shared projects with roles).
+- Move rate-limit buckets and a token denylist to Redis for multi-instance deployments.
+- Activity feed and notifications via domain events (outbox pattern, then Kafka).
+- Structured JSON logging, Micrometer metrics, and distributed tracing.
+- Refresh token in an HttpOnly cookie (with CSRF protection) instead of `localStorage`.
 
 ## Troubleshooting
 

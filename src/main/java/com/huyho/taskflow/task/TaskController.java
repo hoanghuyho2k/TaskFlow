@@ -26,7 +26,8 @@ import com.huyho.taskflow.config.AuthenticatedUser;
 @Tag(name = "Tasks")
 @ApiResponses({
     @ApiResponse(responseCode = "400", description = "Invalid request", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
-    @ApiResponse(responseCode = "404", description = "Resource not found", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "Resource not found", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class))),
+    @ApiResponse(responseCode = "409", description = "Stale version: the Task changed since it was read", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 })
 @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "bearerAuth")
 @RestController

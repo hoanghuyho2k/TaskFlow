@@ -38,17 +38,21 @@ public class TaskService {
     @Transactional
     public TaskResponse update(Long ownerId, Long id, UpdateTaskRequest request) {
         Task task = findTask(ownerId, id);
+        task.assertVersion(request.version());
         task.updateDetails(request.title().strip(), request.description(), request.priority());
         if (request.status() != null) {
             task.changeStatus(request.status());
         }
+        tasks.flush();
         return TaskResponse.from(task);
     }
 
     @Transactional
     public TaskResponse changeStatus(Long ownerId, Long id, ChangeTaskStatusRequest request) {
         Task task = findTask(ownerId, id);
+        task.assertVersion(request.version());
         task.changeStatus(request.status());
+        tasks.flush();
         return TaskResponse.from(task);
     }
 

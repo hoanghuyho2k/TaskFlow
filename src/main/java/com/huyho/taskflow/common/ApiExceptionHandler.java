@@ -28,6 +28,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, exception.getMessage()));
     }
 
+    @ExceptionHandler(com.huyho.taskflow.auth.InvalidRefreshTokenException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidRefreshToken(com.huyho.taskflow.auth.InvalidRefreshTokenException exception) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, exception.getMessage()));
+    }
+
     @ExceptionHandler(com.huyho.taskflow.auth.EmailAlreadyRegisteredException.class)
     public ProblemDetail handleEmailConflict(com.huyho.taskflow.auth.EmailAlreadyRegisteredException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
@@ -58,6 +64,20 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ProjectNotFoundException.class)
     public ProblemDetail handleProjectNotFound(ProjectNotFoundException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(com.huyho.taskflow.task.TaskVersionConflictException.class)
+    public ProblemDetail handleTaskVersionConflict(com.huyho.taskflow.task.TaskVersionConflictException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        problem.setProperty("currentVersion", exception.getCurrentVersion());
+        return problem;
+    }
+
+    // Two requests read the same version and raced to commit; the loser is rejected by Hibernate.
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ProblemDetail handleConcurrentModification() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "The resource was modified concurrently. Reload it and try again.");
     }
 
     @ExceptionHandler(TaskNotFoundException.class)

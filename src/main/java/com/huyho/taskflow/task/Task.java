@@ -17,6 +17,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 @Entity
 @Table(name = "tasks")
@@ -46,6 +47,10 @@ public class Task {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Version
+    @Column(nullable = false)
+    private long version;
 
     protected Task() {
     }
@@ -103,5 +108,19 @@ public class Task {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public long getVersion() {
+        return version;
+    }
+
+    /**
+     * Rejects a client write based on a version it read earlier when the task has
+     * changed since. A null expected version skips the check for older clients.
+     */
+    public void assertVersion(Long expectedVersion) {
+        if (expectedVersion != null && expectedVersion != version) {
+            throw new TaskVersionConflictException(id, expectedVersion, version);
+        }
     }
 }

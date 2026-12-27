@@ -39,18 +39,27 @@ the obvious timing difference; this does not guarantee identical timing.
 JWTs are signed, not encrypted. Claims contain only User ID as `sub`, issuer,
 audience, issue time, and expiry. Spring validates HS256 signatures, issuer,
 audience, subject format, and timestamps (with its standard clock tolerance).
-Passwords and hashes are never token claims. The token expires after 15 minutes;
-log in again to obtain another. Refresh tokens and immediate revocation are not
-implemented. Deleted Users are not yet checked on each request.
+Passwords and hashes are never token claims. The access token expires after 15 minutes.
+
+Login also returns an opaque `refreshToken` (256 random bits, valid for 7 days).
+Exchange it at `POST /api/auth/refresh` for a new access token and a new refresh
+token; the presented one is revoked (rotation). Only a SHA-256 hash of each refresh
+token is stored. Tokens from one login share a family: if an already-rotated token is
+presented again, it was probably copied, so every token in that family is revoked and
+the user must sign in again. `POST /api/auth/logout` revokes the family. Concurrent
+refreshes with the same token are serialised by a row lock, so only one succeeds.
+Access tokens stay valid until they expire (at most 15 minutes) after logout, the
+usual trade-off for stateless JWTs. Deleted Users are not yet checked on each request.
 
 Security is stateless: no server session or authentication cookie is created.
 CSRF protection is disabled because authentication uses an explicitly supplied
 Authorization header. Do not switch to cookie-based authentication without
-revisiting CSRF. HTTPS and login rate limiting are deployment concerns still pending.
+revisiting CSRF. `POST /api/auth/**` is rate-limited per client IP (10 requests per minute by default,
+returning 429 with `Retry-After`). HTTPS is provided by the hosting platform.
 
-Authentication establishes the caller's identity. Authorization is the next
-milestone step: for now, every authenticated User can access all Projects and Tasks.
-Project ownership and membership checks will restrict that access next.
+Authentication establishes the caller's identity. Authorization is ownership-based:
+each Project belongs to the User who created it, and requests for another User's
+Projects or Tasks return 404 so their existence is not revealed.
 
 Your old unauthenticated curl examples now need an Authorization header. User
 registration remains public, but it does not itself issue a token.
